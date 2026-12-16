@@ -32,7 +32,7 @@ namespace Settings
 		bool actorFade{ true };
 		bool objectFade{ true };
 		bool itemFade{ true };
-		bool grassFade{ true };
+		bool grassFade{ false };  // off: grass popping in and out near the player may upset foliage plugins
 		bool lightFade{ true };
 	};
 
@@ -43,7 +43,7 @@ namespace Settings
 		int   highLoadPct{ 85 };
 		int   criticalLoadPct{ 93 };
 		int   minCommitMB{ 1024 };        // warn when the system can commit less than this
-		bool  trimOnLoadingScreen{ true };
+		bool  trimOnLoadingScreen{ false };  // off: under real pressure the trimmed pages go to the page file and come back as hard faults
 		int   trimThresholdPct{ 90 };
 		float trimCooldownSec{ 60.0f };
 	};
