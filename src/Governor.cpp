@@ -11,7 +11,10 @@
 // How it acts: every window it compares fps with the target. Two slow windows in a row drop a
 // level; a long enough stable stretch raises one. If raising quality is followed by a drop soon
 // after, the wait before the next raise doubles, so a frame cap equal to the target does not make
-// it oscillate. All setting writes happen on the main thread through SKSE tasks.
+// it oscillate. If it is still slow at the lowest level, it briefly puts the user's values back:
+// when that costs less than fMinGain, the distances are not what limits fps (memory paging, CPU,
+// scripts), so it keeps the user's values for a while instead of degrading the picture for nothing.
+// All setting writes happen on the main thread through SKSE tasks.
 //
 // SkyrimPrefs.ini is written from the System tab of the Journal Menu, so the user's own values are
 // put back while that menu is open and the current level is reapplied when it closes.
@@ -50,6 +53,14 @@ namespace Governor
 			bool              lastChangeWasRaise{ false };
 			clock::time_point lastChange{};
 			bool              suspended{ false };  // Journal Menu open: user values are in place
+
+			// Probe: at the lowest level, user values are written back while `level` stays at max.
+			bool              probing{ false };
+			float             probeLowFps{ 0.0f };  // fps at the lowest level when the probe began
+			double            probeFpsSum{ 0.0 };
+			int               probeCount{ 0 };
+			clock::time_point nextProbe{};
+			clock::time_point holdUntil{};  // distances found not to matter: stay at level 0
 		} g_state;
 
 		// Sampler-thread inputs written from menu events.
@@ -111,6 +122,7 @@ namespace Governor
 			g_state.lowWindows = 0;
 			g_state.stableSec = 0.0f;
 			g_state.skipWindows = 1;  // the next window straddles the change
+			g_state.probing = false;
 			WriteLevel(a_level);
 			logger::info("Governor: level {} -> {} (distances at {:.0f}%), {:.1f} fps, {}", old, a_level,
 				ScaleFor(a_level) * 100.0f, a_fps, a_reason);
@@ -153,11 +165,53 @@ namespace Governor
 			const auto  now = clock::now();
 			const auto  sinceChange = std::chrono::duration<float>(now - g_state.lastChange).count();
 
-			logger::debug("Governor: {:.1f} fps over {} samples, level {}", fps, a_samples.size(), g_state.level);
+			logger::debug("Governor: {:.1f} fps over {} samples, level {}{}", fps, a_samples.size(), g_state.level,
+				g_state.probing ? " (probing your values)" : "");
+
+			if (g_state.probing) {
+				g_state.probeFpsSum += fps;
+				if (++g_state.probeCount < cfg.probeWindows) {
+					return;
+				}
+				const float userFps = static_cast<float>(g_state.probeFpsSum / g_state.probeCount);
+				const float lowFps = g_state.probeLowFps;
+				if (lowFps <= userFps * (1.0f + cfg.minGain)) {
+					SetLevel(0, userFps, "lower distances did not help");
+					g_state.holdUntil = now + std::chrono::duration_cast<clock::duration>(
+						std::chrono::duration<float>(cfg.futileHoldSec));
+					logger::info("Governor: {:.1f} fps with your values vs {:.1f} fps at level {}: distances are not "
+					             "the bottleneck, keeping your values for {:.0f}s",
+						userFps, lowFps, cfg.maxLevel, cfg.futileHoldSec);
+				} else {
+					g_state.probing = false;
+					g_state.skipWindows = 1;
+					WriteLevel(g_state.level);
+					logger::info("Governor: {:.1f} fps with your values vs {:.1f} fps at level {}: lower distances help, "
+					             "back to level {}", userFps, lowFps, g_state.level, g_state.level);
+				}
+				g_state.nextProbe = now + std::chrono::duration_cast<clock::duration>(
+					std::chrono::duration<float>(cfg.probeIntervalSec));
+				return;
+			}
 
 			if (fps < target * (1.0f - cfg.downTolerance)) {
 				g_state.stableSec = 0.0f;
-				if (++g_state.lowWindows >= cfg.lowWindowsToDrop && g_state.level < cfg.maxLevel) {
+				if (g_state.level == 0 && now < g_state.holdUntil) {
+					return;  // recently shown that lowering distances does not help
+				}
+				if (++g_state.lowWindows >= cfg.lowWindowsToDrop && g_state.level == cfg.maxLevel &&
+					cfg.maxLevel > 0 && now >= g_state.nextProbe) {
+					g_state.lowWindows = 0;
+					g_state.probing = true;
+					g_state.probeLowFps = fps;
+					g_state.probeFpsSum = 0.0;
+					g_state.probeCount = 0;
+					g_state.skipWindows = 1;
+					WriteLevel(0);
+					logger::info("Governor: still {:.1f} fps at level {}, testing your own values", fps, cfg.maxLevel);
+					return;
+				}
+				if (g_state.lowWindows >= cfg.lowWindowsToDrop && g_state.level < cfg.maxLevel) {
 					if (g_state.lastChangeWasRaise && sinceChange < 20.0f) {
 						g_state.upgradeDelay = std::min(g_state.upgradeDelay * 2.0f, cfg.maxUpgradeDelaySec);
 						logger::info("Governor: last raise did not hold, next raise waits {:.0f}s", g_state.upgradeDelay);
@@ -271,6 +325,7 @@ namespace Governor
 			if (a_open) {
 				// Put the user's own values back so a settings save writes those, not ours.
 				g_state.suspended = true;
+				g_state.probing = false;  // closing the menu reapplies `level`; probe again later
 				if (g_state.level != 0) {
 					WriteLevel(0);
 				}

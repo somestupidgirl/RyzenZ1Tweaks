@@ -29,6 +29,14 @@ namespace Settings
 		float stepPerLevel{ 0.15f };      // each level scales the distances by another 15 %
 		float minScale{ 0.40f };          // never below 40 % of your own setting
 
+		// At the lowest level and still slow, briefly put the user's values back to see whether the
+		// distances cost anything. If fps does not drop by more than minGain, they are not the
+		// bottleneck: stay at the user's values for futileHoldSec.
+		float minGain{ 0.10f };
+		int   probeWindows{ 2 };
+		float probeIntervalSec{ 120.0f };
+		float futileHoldSec{ 300.0f };
+
 		bool actorFade{ true };
 		bool objectFade{ true };
 		bool itemFade{ true };

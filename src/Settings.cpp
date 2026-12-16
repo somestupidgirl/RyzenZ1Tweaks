@@ -59,6 +59,10 @@ namespace Settings
 		i("Governor", "iMaxLevel", g.maxLevel);
 		f("Governor", "fStepPerLevel", g.stepPerLevel);
 		f("Governor", "fMinScale", g.minScale);
+		f("Governor", "fMinGain", g.minGain);
+		i("Governor", "iProbeWindows", g.probeWindows);
+		f("Governor", "fProbeIntervalSec", g.probeIntervalSec);
+		f("Governor", "fFutileHoldSec", g.futileHoldSec);
 		b("Governor", "bActorFade", g.actorFade);
 		b("Governor", "bObjectFade", g.objectFade);
 		b("Governor", "bItemFade", g.itemFade);
@@ -75,6 +79,10 @@ namespace Settings
 		g.maxLevel = std::clamp(g.maxLevel, 0, 10);
 		g.stepPerLevel = std::clamp(g.stepPerLevel, 0.01f, 0.5f);
 		g.minScale = std::clamp(g.minScale, 0.1f, 1.0f);
+		g.minGain = std::clamp(g.minGain, 0.0f, 1.0f);
+		g.probeWindows = std::clamp(g.probeWindows, 1, 10);
+		g.probeIntervalSec = std::max(g.probeIntervalSec, 10.0f);
+		g.futileHoldSec = std::max(g.futileHoldSec, 0.0f);
 
 		auto& m = r.memory;
 		b("Memory", "bEnabled", m.enabled);
