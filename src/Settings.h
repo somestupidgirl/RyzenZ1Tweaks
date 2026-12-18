@@ -56,11 +56,18 @@ namespace Settings
 		float trimCooldownSec{ 60.0f };
 	};
 
+	struct Textures
+	{
+		bool enabled{ true };
+		int  maxSize{ 2048 };  // largest texture side uploaded to the GPU, in pixels
+	};
+
 	struct Root
 	{
 		Process  process;
 		Governor governor;
 		Memory   memory;
+		Textures textures;
 		bool     debugLogging{ false };
 	};
 

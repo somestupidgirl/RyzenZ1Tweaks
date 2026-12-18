@@ -5,6 +5,7 @@
 #include "MemoryMonitor.h"
 #include "ProcessTuning.h"
 #include "Settings.h"
+#include "TextureCap.h"
 
 namespace
 {
@@ -27,6 +28,8 @@ namespace
 				Governor::OnLoadingScreen(a_event->opening);
 				if (a_event->opening) {
 					MemoryMonitor::OnLoadingScreenOpened();
+				} else {
+					TextureCap::LogSummary("after loading screen");
 				}
 			} else if (a_event->menuName == RE::JournalMenu::MENU_NAME) {
 				Governor::OnJournalMenu(a_event->opening);
@@ -37,6 +40,21 @@ namespace
 
 	void OnMessage(SKSE::MessagingInterface::Message* a_msg)
 	{
+		// Hook the texture creation as early as the renderer's device exists, so the main menu and
+		// everything after it go through the cap.
+		switch (a_msg->type) {
+		case SKSE::MessagingInterface::kPostLoad:
+		case SKSE::MessagingInterface::kPostPostLoad:
+		case SKSE::MessagingInterface::kInputLoaded:
+		case SKSE::MessagingInterface::kDataLoaded:
+			if (!TextureCap::TryInstall() && a_msg->type == SKSE::MessagingInterface::kDataLoaded) {
+				logger::warn("Textures: renderer device not found at data load, cap not installed");
+			}
+			break;
+		default:
+			break;
+		}
+
 		if (a_msg->type != SKSE::MessagingInterface::kDataLoaded) {
 			return;
 		}

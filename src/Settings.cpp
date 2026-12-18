@@ -99,7 +99,14 @@ namespace Settings
 		m.trimThresholdPct = std::clamp(m.trimThresholdPct, 50, 100);
 		m.trimCooldownSec = std::max(m.trimCooldownSec, 0.0f);
 
-		logger::info("Settings: governor {} (target {:.0f} fps, max level {}), memory monitor {}, priority class {}",
-			g.enabled ? "on" : "off", g.targetFPS, g.maxLevel, m.enabled ? "on" : "off", p.priorityClass);
+		auto& t = r.textures;
+		b("Textures", "bEnabled", t.enabled);
+		i("Textures", "iMaxSize", t.maxSize);
+		t.maxSize = std::clamp(t.maxSize, 256, 16384);
+
+		logger::info("Settings: governor {} (target {:.0f} fps, max level {}), memory monitor {}, priority class {}, "
+		             "texture cap {}",
+			g.enabled ? "on" : "off", g.targetFPS, g.maxLevel, m.enabled ? "on" : "off", p.priorityClass,
+			t.enabled ? std::to_string(t.maxSize) : "off"s);
 	}
 }
